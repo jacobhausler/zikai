@@ -14,7 +14,7 @@ python -m venv .venv && .venv/bin/pip install -e .[dev] && .venv/bin/zikai build
 | var | meaning |
 |---|---|
 | `ZIKAI_URL` | service base URL, default `http://127.0.0.1:8077` |
-| `ZIKAI_KEY` | bearer key (only if the server set `ZIKAI_API_KEYS`) |
+| `ZIKAI_KEY` | bearer key (only if the server's key file lists keys) |
 
 ## zk verbs (`tools/zk`, stdlib-only, imports `zikai.client` and nothing else)
 
