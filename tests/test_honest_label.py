@@ -49,7 +49,7 @@ class FakeRemote:
 
 
 def engine_with(mode):
-    eng = Engine(corpus, tree, Settings(require_key=False, decider="auto"), {})
+    eng = Engine(corpus, tree, Settings(decider="auto"), {})
     eng.adapters = {"lexical": Lexical()}
     eng.lexical = eng.adapters["lexical"]
     if mode != "lexical":

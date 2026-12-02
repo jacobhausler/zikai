@@ -8,8 +8,8 @@ directory. Nothing here needs new code: the whole surface is one stdlib CLI
 
 **Env vars (the whole config):** `ZIKAI_URL` (default
 `http://127.0.0.1:8077`) and `ZIKAI_KEY`, exported in whatever shell the
-agent's tools run in. The server side of keying is `ZIKAI_API_KEYS` /
-`ZIKAI_REQUIRE_KEY` in `.env.example`.
+agent's tools run in. The server side of keying is `ZIKAI_API_KEYS_FILE` in
+`.env.example` (one key per line; no file = open).
 
 **The zk verbs:** `tools/zk decide "<situation>"` (one line: 成語 (pīnyīn) —
 gloss [slug] + `decider:` label verbatim; `--json` for the raw response,

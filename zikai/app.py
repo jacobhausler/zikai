@@ -45,13 +45,14 @@ def create_app(engine: Engine | None = None) -> FastAPI:
                                                     alias="x-api-key"),
                      key: str | None = Query(default=None)):
             s = self.settings
-            if not s.require_key or not s.api_keys.strip():
-                return
+            keys = s.key_set
+            if not keys:
+                return  # no keys configured = open (dev / fail-open)
             supplied = None
             if authorization and authorization.lower().startswith("bearer "):
                 supplied = authorization[7:].strip()
             supplied = supplied or x_api_key or key
-            if supplied not in s.key_set:
+            if supplied not in keys:
                 raise HTTPException(401, "invalid or missing API key")
 
     auth = Auth(settings)

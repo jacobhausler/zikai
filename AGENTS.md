@@ -39,7 +39,7 @@ Copy outside the repo: invoke by absolute path (`…/zikai/tools/zk decide "…"
 | `GET /` | the dashboard |
 
 Auth: `Authorization: Bearer`, `x-api-key`, or `?key=*** against
-`ZIKAI_API_KEYS` (comma-separated; unset = open).
+`ZIKAI_API_KEYS_FILE` (one key per line; no file = open).
 
 ## Fail-open contract (law)
 

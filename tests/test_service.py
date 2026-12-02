@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 os.environ["ZIKAI_CORPUS_PATH"] = str(ROOT / "data" / "corpus.json")
 os.environ["ZIKAI_TREE_PATH"] = str(ROOT / "data" / "decision_tree.json")
-os.environ["ZIKAI_REQUIRE_KEY"] = "false"
+os.environ.pop("ZIKAI_API_KEYS_FILE", None)   # no file = open lane for tests
 os.environ["ZIKAI_DECIDER"] = "lexical"
 
 from zikai.app import create_app                      # noqa: E402
@@ -25,7 +25,7 @@ tree = build_tree(corpus)
 
 @pytest.fixture(scope="module")
 def client():
-    eng = Engine(corpus, tree, Settings(require_key=False, decider="lexical"),
+    eng = Engine(corpus, tree, Settings(decider="lexical"),
                  {})
     from zikai.adapters import Lexical
     eng.adapters = {"lexical": Lexical()}
@@ -117,24 +117,58 @@ def test_empty_text_422(client):
     assert client.post("/decide", json={"text": "  "}).status_code == 422
 
 
-def test_auth_enforced(monkeypatch):
+def test_auth_enforced(monkeypatch, tmp_path):
     # env vars beat Settings() kwargs in pydantic-settings — clear them so
     # this case really exercises key enforcement.
-    monkeypatch.delenv("ZIKAI_REQUIRE_KEY", raising=False)
+    monkeypatch.delenv("ZIKAI_API_KEYS_FILE", raising=False)
     monkeypatch.delenv("ZIKAI_DECIDER", raising=False)
+    KEY = "zk" + "live77"
+    keys = tmp_path / "keys"
+    keys.write_text("# one key per line\n" + KEY + "\n")
     eng = Engine(corpus, tree,
-                 Settings(require_key=True, api_keys="zk" + "live77",
-                          decider="lexical"), {})
+                 Settings(api_keys_file=str(keys), decider="lexical"), {})
     from zikai.adapters import Lexical
     eng.adapters = {"lexical": Lexical()}
     eng.lexical = eng.adapters["lexical"]
     c = TestClient(create_app(eng))
-    KEY = "zk" + "live77"
     assert c.post("/decide", json={"text": "x"}).status_code == 401
     assert c.post("/decide", json={"text": "x"},
                   headers={"x-api-key": KEY}).status_code == 200
     assert c.get("/decide", params={"q": "x", "key": KEY}).status_code == 200
     assert c.get("/decide", params={"q": "x", "key": "no" + "pe77"}).status_code == 401
+
+
+def test_no_key_file_is_open(monkeypatch):
+    monkeypatch.delenv("ZIKAI_API_KEYS_FILE", raising=False)
+    monkeypatch.delenv("ZIKAI_DECIDER", raising=False)
+    eng = Engine(corpus, tree, Settings(api_keys_file="", decider="lexical"), {})
+    from zikai.adapters import Lexical
+    eng.adapters = {"lexical": Lexical()}
+    eng.lexical = eng.adapters["lexical"]
+    c = TestClient(create_app(eng))
+    assert c.post("/decide", json={"text": "x"}).status_code == 200
+    assert c.get("/healthz").status_code == 200
+
+
+def test_key_rotation_no_restart(monkeypatch, tmp_path):
+    """key_set reads the file fresh on every check — rotation is a file edit."""
+    monkeypatch.delenv("ZIKAI_API_KEYS_FILE", raising=False)
+    monkeypatch.delenv("ZIKAI_DECIDER", raising=False)
+    keys = tmp_path / "keys"
+    keys.write_text("zk-old01\n")
+    eng = Engine(corpus, tree,
+                 Settings(api_keys_file=str(keys), decider="lexical"), {})
+    from zikai.adapters import Lexical
+    eng.adapters = {"lexical": Lexical()}
+    eng.lexical = eng.adapters["lexical"]
+    c = TestClient(create_app(eng))
+    assert c.post("/decide", json={"text": "x"},
+                  headers={"Authorization": "Bearer zk-old01"}).status_code == 200
+    keys.write_text("zk-new02\n")
+    assert c.post("/decide", json={"text": "x"},
+                  headers={"Authorization": "Bearer zk-old01"}).status_code == 401
+    assert c.post("/decide", json={"text": "x"},
+                  headers={"Authorization": "Bearer zk-new02"}).status_code == 200
 
 
 def test_adapter_fallback_never_500(client):
@@ -147,7 +181,7 @@ def test_adapter_fallback_never_500(client):
 def test_hanzi_echo_ranks_gold_first():
     # echo probes: hanzi in the input must bridge to the record (simplified
     # vs traditional included — corpus hydrates simplified glyph sets)
-    e = Engine(corpus, tree, Settings(require_key=False, decider="lexical"), {})
+    e = Engine(corpus, tree, Settings(decider="lexical"), {})
     from zikai.adapters import Lexical
     e.adapters = {"lexical": Lexical()}; e.lexical = e.adapters["lexical"]
     for text, gold in [("刻舟求剑 — grepped a stale log for the token",
@@ -173,7 +207,7 @@ def test_hanzi_echo_ranks_gold_first():
 # Losers (recall floor of the free decider, expected fails):
 #   ke-zhou-qiu-jian, zhi-lu-wei-ma — gold never reaches the 12-slot shortlist.
 def test_hard_board_wins_are_pinned():
-    e = Engine(corpus, tree, Settings(require_key=False, decider="lexical"), {})
+    e = Engine(corpus, tree, Settings(decider="lexical"), {})
     from zikai.adapters import Lexical
     e.adapters = {"lexical": Lexical()}; e.lexical = e.adapters["lexical"]
     rk = e._rank("They drained the entire weekly token budget on leaf-node "
