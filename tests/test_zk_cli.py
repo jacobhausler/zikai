@@ -21,7 +21,7 @@ ZK = os.path.join(REPO, "tools", "zk")
 def lane():
     # same shape as test_adapters' lane: deterministic lexical, no key
     os.environ["ZIKAI_LAYA_BASE_URL"] = ""
-    os.environ["ZIKAI_REQUIRE_KEY"] = "false"
+    os.environ.pop("ZIKAI_API_KEYS_FILE", None)
     from zikai.app import create_app
     app = create_app()
     port = 8299

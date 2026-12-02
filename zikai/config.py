@@ -19,9 +19,10 @@ class Settings(BaseSettings):
     tree_path: str = str(REPO_ROOT / "data" / "decision_tree.json")
 
     # --- service ----------------------------------------------------
-    api_keys: str = ""          # comma-separated keys accepted by /decide
-    api_keys_file: str = ""      # newline-separated keys (0600 pointer file)
-    require_key: bool = True     # set false for local dev
+    # ONE key source: newline file (0600). Keys present = enforced;
+    # unset/empty/unreadable = open (that IS the local-dev and the
+    # fail-open state — no second flag to fall out of sync).
+    api_keys_file: str = ""
     dashboard: bool = True
 
     # --- decider (laya-compatible OpenAI endpoint is the default) --
@@ -45,15 +46,16 @@ class Settings(BaseSettings):
 
     @property
     def key_set(self) -> set[str]:
-        keys = {k.strip() for k in self.api_keys.split(",") if k.strip()}
-        if self.api_keys_file:
-            try:
-                p = Path(self.api_keys_file)
-                keys |= {ln.strip() for ln in p.read_text().splitlines()
-                         if ln.strip() and not ln.startswith("#")}
-            except OSError:
-                pass  # unreadable file = no extra keys, never a crash
-        return keys
+        """Read FRESH on every auth check — key rotation = file edit,
+        no restart. Unreadable file = no keys = open, never a crash."""
+        if not self.api_keys_file:
+            return set()
+        try:
+            p = Path(self.api_keys_file)
+            return {ln.strip() for ln in p.read_text().splitlines()
+                    if ln.strip() and not ln.startswith("#")}
+        except OSError:
+            return set()
 
 
 @lru_cache(maxsize=1)
