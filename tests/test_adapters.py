@@ -23,7 +23,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 @pytest.fixture(scope="module")
 def lane():
     os.environ["ZIKAI_LAYA_BASE_URL"] = ""     # deterministic lexical lane
-    os.environ["ZIKAI_REQUIRE_KEY"] = "false"
+    os.environ.pop("ZIKAI_API_KEYS_FILE", None)
     from zikai.app import create_app
     app = create_app()
     port = 8199

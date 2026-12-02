@@ -62,7 +62,7 @@ pytest                     # 64 tests, zero keys required (lexical decider)
 | `GET /` | the dashboard |
 
 Auth: any of `Authorization: Bearer`, `x-api-key`, or `?key=*** compared
-against `ZIKAI_API_KEYS` (comma-separated). Leave it unset to run open.
+against `ZIKAI_API_KEYS_FILE` (one key per line). Leave it unset to run open.
 
 ## Decider adapters (providers)
 
@@ -122,13 +122,13 @@ Gateways:
 † laya's chat-compat leg is UNVERIFIED against the native `/v1/systemone`
 shape (per recon). †† alias rows carry no base/model of their own (old
 `_ALIAS` semantics): they only route to an adapter that's already configured
-on that transport, never built on the fly. `ZIKAI_API_KEYS` lists the keys
-*this API* accepts; it is not a vendor credential.
+on that transport, never built on the fly. `ZIKAI_API_KEYS_FILE` names the file
+of keys *this API* accepts; it is not a vendor credential.
 
 ```bash
 export ZIKAI_LAYA_BASE_URL=http://192.168.0.122:18030/v1  # zero-cent substrate
 export ZIKAI_OPENAI_API_KEY=***                            # premium rerank lane
-export ZIKAI_API_KEYS=zk-public-1,zk-partner-2             # keys YOU accept
+export ZIKAI_API_KEYS_FILE=/etc/zikai/keys                # keys YOU accept
 ```
 
 **A failed vendor call percolates nowhere: each node falls back to lexical,
