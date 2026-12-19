@@ -22,6 +22,11 @@ jobs:
     env:
       BODY: ${{ github.event.pull_request.body }}
     steps:
+      - name: Prepare Forgejo runner
+        if: ${{ github.server_url != 'https://github.com' }}
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs
       - uses: actions/checkout@v4
       - name: diagram or two-claim exemption (standard v0.2 C1/C2)
         run: |

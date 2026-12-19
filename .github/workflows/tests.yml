@@ -15,11 +15,17 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
+      - name: Prepare Forgejo runner
+        if: ${{ github.server_url != 'https://github.com' }}
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates git nodejs python3.12 python3.12-venv
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
+        if: ${{ github.server_url == 'https://github.com' }}
         with:
           python-version: "3.12"
       - run: |
-          python -m venv .venv
+          python3 -m venv .venv
           .venv/bin/pip install -e ".[dev]"
           .venv/bin/python -m pytest tests -q
