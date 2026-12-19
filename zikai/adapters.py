@@ -163,12 +163,16 @@ class DecisionsAPI(BaseAdapter):
     name = "decisions_api"
 
     def __init__(self, base_url: str, api_key: str, model: str,
-                 timeout: float, name: str = "decisions_api"):
+                 timeout: float, name: str = "decisions_api",
+                 path: str = "systemone"):
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
         self.name = name
+        # "systemone" = Open-Jev lane; "score" = laya rollback lane (same
+        # {state, questions} wire on rhuidean:18032).
+        self.path = (path or "systemone").lstrip("/")
 
     def decide(self, text: str, question: str,
                options: list[dict]) -> Decision:
@@ -183,7 +187,7 @@ class DecisionsAPI(BaseAdapter):
             headers["Authorization"] = f"Bearer {self.api_key}"
         t0 = time.time()
         try:
-            r = httpx.post(f"{self.base_url}/systemone", json=body,
+            r = httpx.post(f"{self.base_url}/{self.path}", json=body,
                            headers=headers, timeout=self.timeout)
             r.raise_for_status()
             ans = r.json()["answers"]["answer"]
@@ -272,7 +276,8 @@ def build_adapters(settings: Settings) -> dict[str, BaseAdapter]:
                                               settings.laya_api_key,
                                               settings.laya_model,
                                               settings.decision_timeout_s,
-                                              name="openjev")
+                                              name="openjev",
+                                              path=settings.laya_path)
         else:
             a["openai_compat"] = OpenAICompat(settings.laya_base_url,
                                               settings.laya_api_key,
