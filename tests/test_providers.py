@@ -152,6 +152,34 @@ def test_laya_transport_default_stays_chat_completions():
     assert "decisions_api" not in adapters
 
 
+def test_decisions_api_default_path_stays_systemone():
+    from zikai.adapters import DecisionsAPI, build_adapters
+    built = build_adapters(_jev_settings())["decisions_api"]
+    assert isinstance(built, DecisionsAPI) and built.path == "systemone"
+    assert DecisionsAPI("http://127.0.0.1:9/v1", "", "m", 8.0).path == "systemone"
+
+
+def test_decisions_api_laya_path_score_is_rollback_leg(monkeypatch):
+    from zikai.adapters import build_adapters
+    cap = {}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        cap.update(url=url, body=json)
+        return _Resp({"answers": {"answer": {
+            "type": "choice", "choice": "a",
+            "probabilities": {"a": 0.7, "b": 0.3}}}})
+
+    monkeypatch.setattr("zikai.adapters.httpx.post", fake_post)
+    s = _jev_settings(laya_base_url="http://127.0.0.1:9/v1/",
+                      laya_path="score")
+    ad = build_adapters(s)["decisions_api"]
+    d = ad.decide("t", "q", [{"value": "a", "label": "A"},
+                             {"value": "b", "label": "B"}])
+    assert cap["url"] == "http://127.0.0.1:9/v1/score"
+    assert cap["body"]["questions"]["answer"]["criteria"] == {"a": "A", "b": "B"}
+    assert (d.value, d.confidence, d.error) == ("a", 0.7, None)
+
+
 def test_decisions_api_request_shape_and_parse(monkeypatch):
     from zikai.adapters import DecisionsAPI
     cap = {}

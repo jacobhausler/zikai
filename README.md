@@ -86,7 +86,7 @@ Dedicated decision engines:
 | jeff | openai_compat | `JEFF_BASE_URL` / `JEFF_MODEL` | preset |
 | kev | openai_compat | `KEV_BASE_URL` / `KEV_MODEL` / `KEV_API_KEY` | preset |
 | vllm-constrained-choice | openai_compat (guided-choice hook not added) | `ZIKAI_LAYA_BASE_URL` / `ZIKAI_LAYA_MODEL` | preset |
-| openjev | decisions_api (`POST /v1/systemone`) | `ZIKAI_LAYA_BASE_URL` (e.g. `http://rhuidean:18034/v1`) + `ZIKAI_LAYA_MODEL=open-jev` + `ZIKAI_LAYA_TRANSPORT=decisions_api` | wired |
+| openjev | decisions_api (`POST /v1/systemone`) | `ZIKAI_LAYA_BASE_URL` (e.g. `http://rhuidean:18034/v1`) + `ZIKAI_LAYA_MODEL=open-jev` + `ZIKAI_LAYA_TRANSPORT=decisions_api` (rollback: same transport, `ZIKAI_LAYA_BASE_URL=http://rhuidean:18032/v1` + `ZIKAI_LAYA_PATH=score`) | wired |
 | jev-typesafe | decisions_api (`/v1/systemone`) | `TYPESAFE_API_KEY` | experimental |
 | perplexity-decisions | decisions_api (`/v1/decisions`) | `PERPLEXITY_API_KEY` | experimental |
 | openai-decisions | openai (preview; no published model id) | `OPENAI_API_KEY` | experimental |
