@@ -103,3 +103,111 @@ def test_engine_rerank_off_by_default():
                dict(LEXICAL))
     sl = [("a", 0.5)]
     assert e._vendor_rerank("one", sl) is sl                   # untouched
+
+
+# --- jev-native leg (Open-Jev lane, /v1/systemone) --------------------------
+
+class _Resp:
+    def __init__(self, payload, status=200):
+        self._payload = payload
+        self.status_code = status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+    def json(self):
+        return self._payload
+
+
+def _jev_settings(**kw):
+    fields: dict = dict(decider="auto",
+                        laya_base_url="http://127.0.0.1:9/v1",
+                        laya_model="open-jev",
+                        laya_transport="decisions_api")
+    fields.update(kw)
+    return Settings(**fields)
+
+
+def test_laya_transport_decisions_api_builds_openjev_leg():
+    from zikai.adapters import DecisionsAPI, build_adapters
+    s = _jev_settings()
+    adapters = build_adapters(s)
+    assert "decisions_api" in adapters and "openai_compat" not in adapters
+    got = adapters["decisions_api"]
+    assert isinstance(got, DecisionsAPI) and got.name == "openjev"
+    # auto order and both names reach the same adapter
+    assert resolve_adapter(None, s, adapters) is got
+    assert resolve_adapter("openjev", s, adapters) is got
+    assert resolve_adapter("decisions_api", s, adapters) is got
+    assert resolve_adapter("lexical", s, adapters).name == "lexical"
+
+
+def test_laya_transport_default_stays_chat_completions():
+    from zikai.adapters import OpenAICompat, build_adapters
+    s = Settings(decider="auto", laya_base_url="http://127.0.0.1:9/v1",
+                 laya_model="qwen38-next")
+    adapters = build_adapters(s)
+    assert isinstance(adapters["openai_compat"], OpenAICompat)
+    assert "decisions_api" not in adapters
+
+
+def test_decisions_api_request_shape_and_parse(monkeypatch):
+    from zikai.adapters import DecisionsAPI
+    cap = {}
+
+    def fake_post(url, json=None, headers=None, timeout=None):
+        cap.update(url=url, body=json, timeout=timeout)
+        return _Resp({"answers": {"answer": {
+            "type": "choice", "choice": "b",
+            "probabilities": {"a": 0.1, "b": 0.8, "c": 0.1},
+            "confidence": 0.3}}, "model": "Qwen/Qwen3.5-9B"})
+
+    monkeypatch.setattr("zikai.adapters.httpx.post", fake_post)
+    ad = DecisionsAPI("http://127.0.0.1:9/v1/", "", "open-jev", 8.0,
+                      name="openjev")
+    opts = [{"value": "a", "label": "Follow procedures"},
+            {"value": "b", "label": "Look before leaping"},
+            {"value": "c", "label": "Strike while hot"}]
+    d = ad.decide("state text", "Which single option fits?", opts)
+    assert cap["url"] == "http://127.0.0.1:9/v1/systemone"
+    assert cap["body"]["model"] == "open-jev"
+    assert cap["body"]["state"] == "state text"
+    q = cap["body"]["questions"]["answer"]
+    assert q["type"] == "choice"
+    assert q["instructions"] == "Which single option fits?"
+    assert q["criteria"] == {"a": "Follow procedures",
+                             "b": "Look before leaping",
+                             "c": "Strike while hot"}
+    assert (d.value, d.confidence, d.error, d.adapter) == ("b", 0.8, None, "openjev")
+
+
+def test_decisions_api_transport_error_fails_open(monkeypatch):
+    from zikai.adapters import DecisionsAPI
+
+    def boom(*a, **k):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr("zikai.adapters.httpx.post", boom)
+    d = DecisionsAPI("http://127.0.0.1:9/v1", "", "open-jev", 8.0).decide(
+        "t", "q", [{"value": "a", "label": "A"}])
+    assert d.value is None and d.error and "OSError" in d.error
+
+
+def test_decisions_api_http_error_fails_open(monkeypatch):
+    from zikai.adapters import DecisionsAPI
+    monkeypatch.setattr("zikai.adapters.httpx.post",
+                        lambda *a, **k: _Resp({"error": "bad"}, 422))
+    d = DecisionsAPI("http://127.0.0.1:9/v1", "", "open-jev", 8.0).decide(
+        "t", "q", [{"value": "a", "label": "A"}])
+    assert d.value is None and d.error and "422" in d.error
+
+
+def test_decisions_api_off_list_choice_is_error(monkeypatch):
+    from zikai.adapters import DecisionsAPI
+    monkeypatch.setattr("zikai.adapters.httpx.post", lambda *a, **k: _Resp(
+        {"answers": {"answer": {"type": "choice", "choice": "zzz",
+                                "probabilities": {"zzz": 1.0}}}}))
+    d = DecisionsAPI("http://127.0.0.1:9/v1", "", "open-jev", 8.0).decide(
+        "t", "q", [{"value": "a", "label": "A"}])
+    assert d.value is None and "not in options" in d.error

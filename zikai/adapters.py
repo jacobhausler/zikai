@@ -149,6 +149,67 @@ class OpenAICompat(ChatAdapter):
         return reply, None, int((time.time() - t0) * 1000)
 
 
+class DecisionsAPI(BaseAdapter):
+    """Jev-native decision POST (`POST {base}/systemone`) — typed decisions
+    with no generation: `{state, questions{id:{type:"choice",
+    instructions, criteria{value:label}}}}` in, per-question `choice` +
+    `probabilities` out. Serves the Open-Jev lane (jev.server) which does
+    NOT answer `/chat/completions` (verified 404 on the live lane).
+
+    Fail-open: any transport/protocol error, or a choice outside the
+    offered options, returns value=None + error so the engine degrades to
+    lexical for that node (never 500, never a guessed value)."""
+
+    name = "decisions_api"
+
+    def __init__(self, base_url: str, api_key: str, model: str,
+                 timeout: float, name: str = "decisions_api"):
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key
+        self.model = model
+        self.timeout = timeout
+        self.name = name
+
+    def decide(self, text: str, question: str,
+               options: list[dict]) -> Decision:
+        criteria = {str(o["value"]): str(o.get("label") or o["value"])
+                    for o in options}
+        body = {"model": self.model, "state": text,
+                "questions": {"answer": {"type": "choice",
+                                         "instructions": question,
+                                         "criteria": criteria}}}
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        t0 = time.time()
+        try:
+            r = httpx.post(f"{self.base_url}/systemone", json=body,
+                           headers=headers, timeout=self.timeout)
+            r.raise_for_status()
+            ans = r.json()["answers"]["answer"]
+            choice = ans.get("choice")
+            probs = ans.get("probabilities") or {}
+        except Exception as e:  # noqa: BLE001 — engine falls back, never 500
+            return Decision(None, adapter=self.name,
+                            latency_ms=int((time.time() - t0) * 1000),
+                            error=f"{type(e).__name__}: {e}"[:200])
+        ms = int((time.time() - t0) * 1000)
+        vals = [str(o["value"]) for o in options]
+        # A 200 with an off-list choice is a silent degrade, not an error:
+        # say so via error so the honest label earns +fallback.
+        if not isinstance(choice, str) or choice not in vals:
+            return Decision(None, adapter=self.name, latency_ms=ms,
+                            raw=str(choice)[:120],
+                            error=f"choice {choice!r} not in options")
+        conf = probs.get(choice, 0.0)
+        try:
+            conf = float(conf)
+        except (TypeError, ValueError):
+            conf = 0.0
+        return Decision(choice, confidence=round(conf, 4),
+                        raw=choice[:120], adapter=self.name, latency_ms=ms)
+
+
 class Anthropic(ChatAdapter):
     name = "anthropic"
 
@@ -205,10 +266,18 @@ class Lexical(BaseAdapter):
 def build_adapters(settings: Settings) -> dict[str, BaseAdapter]:
     a: dict[str, BaseAdapter] = {}
     if settings.laya_base_url:
-        a["openai_compat"] = OpenAICompat(settings.laya_base_url,
-                                          settings.laya_api_key,
-                                          settings.laya_model,
-                                          settings.decision_timeout_s)
+        if settings.laya_transport == "decisions_api":
+            # jev-native lane (Open-Jev): serves /v1/systemone, not chat.
+            a["decisions_api"] = DecisionsAPI(settings.laya_base_url,
+                                              settings.laya_api_key,
+                                              settings.laya_model,
+                                              settings.decision_timeout_s,
+                                              name="openjev")
+        else:
+            a["openai_compat"] = OpenAICompat(settings.laya_base_url,
+                                              settings.laya_api_key,
+                                              settings.laya_model,
+                                              settings.decision_timeout_s)
     if settings.openai_api_key:
         a["openai"] = OpenAICompat(settings.openai_base_url,
                                    settings.openai_api_key,
@@ -265,6 +334,9 @@ PROVIDER_PRESETS: dict[str, tuple[str, str, str, tuple[str, ...]]] = {
                                 "qwen38-next", ("ZIKAI_LAYA_BASE_URL",
                                                 "ZIKAI_LAYA_API_KEY",
                                                 "ZIKAI_LAYA_MODEL")),
+    # alias row: picks up the jev-native leg build_adapters builds when
+    # ZIKAI_LAYA_TRANSPORT=decisions_api (the Open-Jev lane, /v1/systemone).
+    "openjev": ("decisions_api", "", "", ()),
     # rerankers: consumed by the Engine rerank hook (zikai/engine.py), not by resolve.
     "cohere_rerank": ("cohere_rerank", "https://api.cohere.com/v2",
                       "rerank-v3.5", ("CO_API_KEY",)),
@@ -351,7 +423,8 @@ def resolve_adapter(requested: str | None, settings: Settings,
     mode = settings.decider
     if mode != "auto" and mode in adapters:
         return adapters[mode]
-    for k in ("openai_compat", "openai", "anthropic", "lexical"):
+    for k in ("openai_compat", "decisions_api", "openai", "anthropic",
+              "lexical"):
         if k in adapters:
             return adapters[k]
     return adapters["lexical"]
