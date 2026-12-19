@@ -173,6 +173,7 @@ def test_decisions_api_laya_path_score_is_rollback_leg(monkeypatch):
     s = _jev_settings(laya_base_url="http://127.0.0.1:9/v1/",
                       laya_path="score")
     ad = build_adapters(s)["decisions_api"]
+    assert ad.name == "laya"          # honest label: the rollback leg answered
     d = ad.decide("t", "q", [{"value": "a", "label": "A"},
                              {"value": "b", "label": "B"}])
     assert cap["url"] == "http://127.0.0.1:9/v1/score"

@@ -267,16 +267,27 @@ class Lexical(BaseAdapter):
 
 
 
+def _jev_lane_name(path: str) -> str:
+    """Honest decider label: name the lane that actually answers the POST.
+
+    ``/v1/systemone`` is the Open-Jev-9B lane; ``/v1/score`` is the laya
+    rollback lane (same wire). The label must say which one ran (est-iis).
+    """
+    return {"systemone": "openjev", "score": "laya"}.get(
+        (path or "systemone").lstrip("/"), "decisions_api")
+
+
 def build_adapters(settings: Settings) -> dict[str, BaseAdapter]:
     a: dict[str, BaseAdapter] = {}
     if settings.laya_base_url:
         if settings.laya_transport == "decisions_api":
-            # jev-native lane (Open-Jev): serves /v1/systemone, not chat.
+            # jev-native lane: Open-Jev /v1/systemone (default) or the laya
+            # rollback leg on /v1/score (ZIKAI_LAYA_PATH=score).
             a["decisions_api"] = DecisionsAPI(settings.laya_base_url,
                                               settings.laya_api_key,
                                               settings.laya_model,
                                               settings.decision_timeout_s,
-                                              name="openjev",
+                                              name=_jev_lane_name(settings.laya_path),
                                               path=settings.laya_path)
         else:
             a["openai_compat"] = OpenAICompat(settings.laya_base_url,
