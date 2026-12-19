@@ -73,7 +73,7 @@ adapter class + resolution path exist and are exercised by the offline suite
 (64 tests, no network); **preset** = table row that `resolve_adapter` builds
 on the fly once its key env is set — built from vendor docs, never
 live-key-tested; **experimental** = table-only row whose transport
-(`/v1/decisions`, `/v1/systemone`, `/responses`) has no adapter class yet, so
+(`/v1/decisions`, `/responses`) has no adapter class yet, so
 it can never dial out and resolve falls through to auto/lexical. Nothing here
 has been dialed against a live vendor key.
 
@@ -86,6 +86,7 @@ Dedicated decision engines:
 | jeff | openai_compat | `JEFF_BASE_URL` / `JEFF_MODEL` | preset |
 | kev | openai_compat | `KEV_BASE_URL` / `KEV_MODEL` / `KEV_API_KEY` | preset |
 | vllm-constrained-choice | openai_compat (guided-choice hook not added) | `ZIKAI_LAYA_BASE_URL` / `ZIKAI_LAYA_MODEL` | preset |
+| openjev | decisions_api (`POST /v1/systemone`) | `ZIKAI_LAYA_BASE_URL` (e.g. `http://rhuidean:18034/v1`) + `ZIKAI_LAYA_MODEL=open-jev` + `ZIKAI_LAYA_TRANSPORT=decisions_api` | wired |
 | jev-typesafe | decisions_api (`/v1/systemone`) | `TYPESAFE_API_KEY` | experimental |
 | perplexity-decisions | decisions_api (`/v1/decisions`) | `PERPLEXITY_API_KEY` | experimental |
 | openai-decisions | openai (preview; no published model id) | `OPENAI_API_KEY` | experimental |
@@ -120,7 +121,9 @@ Gateways:
 | vercel_ai_gateway | openai_compat | `AI_GATEWAY_API_KEY` | preset |
 
 † laya's chat-compat leg is UNVERIFIED against the native `/v1/systemone`
-shape (per recon). †† alias rows carry no base/model of their own (old
+shape (per recon). The Open-Jev lane serves `/v1/systemone` (jev.server) and
+NOT `/v1/chat/completions` (live 404): point `ZIKAI_LAYA_*` at it with
+`ZIKAI_LAYA_TRANSPORT=decisions_api`. †† alias rows carry no base/model of their own (old
 `_ALIAS` semantics): they only route to an adapter that's already configured
 on that transport, never built on the fly. `ZIKAI_API_KEYS_FILE` names the file
 of keys *this API* accepts; it is not a vendor credential.

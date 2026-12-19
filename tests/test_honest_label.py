@@ -96,3 +96,23 @@ def test_client_line_suffix_follows_honest_label():
     assert line(dead).endswith("[lexical]")
     good = engine_with("good").decide(TEXT)
     assert not line(good).endswith("[lexical]")
+
+
+def test_decisions_api_dead_transport_stamps_openjev_plus_fallback(monkeypatch):
+    """Open-Jev leg (jev /v1/systemone): when the lane refuses, the label
+    still names what was ASKED (openjev) and earns +fallback — never bare."""
+    from zikai.adapters import DecisionsAPI
+
+    def boom(*a, **k):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr("zikai.adapters.httpx.post", boom)
+    eng = Engine(corpus, tree, Settings(decider="auto"), {})
+    eng.adapters = {"lexical": Lexical()}
+    eng.lexical = eng.adapters["lexical"]
+    eng.adapters["decisions_api"] = DecisionsAPI(
+        "http://127.0.0.1:9/v1", "", "open-jev", 2.0, name="openjev")
+    r = eng.decide(TEXT)
+    assert r["decider"].startswith("openjev")
+    assert r["decider"].endswith("+fallback")
+    assert any(n["error"] for n in r["decision_path"])

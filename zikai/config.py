@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     laya_base_url: str = ""      # e.g. http://192.168.0.122:18030/v1
     laya_api_key: str = ""       # generic bearer key for the compat endpoint
     laya_model: str = "qwen38-next"
+    # Wire protocol of the laya leg: ""/"openai_compat" = /chat/completions
+    # (laya lane, sglang); "decisions_api" = jev-native POST /systemone
+    # (Open-Jev lane on rhuidean:18034, which does NOT serve chat).
+    laya_transport: str = ""
     decision_timeout_s: float = 20.0
     # optional vendor rerank stage: "cohere_rerank" | "jina_rerank" (must
     # match a PROVIDER_PRESETS rerank row whose key env must also be set);
